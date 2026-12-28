@@ -1,0 +1,113 @@
+تحديث V7 (patch مقصود في نسخة BromModule داخل V7 فقط)
+=========================================================
+- تم نشر مشروع Brom ذاتي الاحتواء win-x64 (.NET 9) داخل BromModule/publish: Brom.exe حجم 156160 بايت وهاش SHA256 يبدأ 6265dfb1...، وBrom.dll (بعد الـpatch) حجم 299008 بايت وهاشه يبدأ 55aa77ff.... عدد ملفات النشر 228 ملف (multi-file self-contained، مش single-file).
+- زرار Open Brom Module في الأداة الأساسية بقى مفعّل في V7: بيتحقق من BromModule/publish/Brom.exe بالنسبة لمسار الـexe الأساسي وبيطلقه كعملية خارجية، ولو غاب الملف بيكتب الخطأ ومكانه المتوقع في السجل من غير انهيار.
+- داخل واجهة Brom في نسخة V7 فقط، الأزرار التالية معطلة صراحة (IsEnabled=false + Tag=V7Disabled، وSetControlsEnabled ما بيعيدش تفعيلها، وحراس في كل هاندلر بيرفضوا الاستدعاء البرمجي): Force BROM، Fix Handshake (+ RunFixHandshakeAsync)، FRP + MDM، Exit BROM (No Format).
+- السبب: FRP + MDM وExit BROM (يكتب splloader) كتابات فعلية، وForce BROM وFix Handshake تغييرات حالة، وقرارا sec_efs وسلوك Fix Handshake لسه معلقين زي ما هو موثق تحت في الجرد الأصلي.
+- Read Info (قراءة فقط) وStop All (إلغاء فقط) باقيين شغالين. مفيش أزرار Copy/Clear/SNAP موصولة في واجهة Brom أصلًا.
+- تنبيهات بناء: نشر Brom نجح 0 أخطاء مع 5 تحذيرات CS0162 (كود لا يُوصَل إليه) ناتجة عن حراس الـpatch المقصودين. نشر الأداة الأساسية V7 نجح 0 أخطاء مع تحذيري CS0414 المعروفين من نسخة PIT.
+- لم يُشغَّل Brom.exe ولا الأداة على ويندوز حقيقي هنا؛ تجربة الفتح عند المستخدم هي إثبات التشغيل.
+
+الجرد الأصلي (V6):
+===================
+جرد عمليات مشروع Brom (SM-T509 من GitHub) — Unisoc_T618_Source @ c92d34a37cbb60f55ee5b008c29b76ef212d2ee3
+====================================================================================================
+المصدر: https://github.com/SM-T509/Unisoc_T618_Source (الفرع main، لقطة c92d34a)
+نوع المشروع: Avalonia 11.2.3 على .NET 9 (net9.0)، مشروع مستقل Brom.sln + Brom.csproj + Brom/Program.cs
+هذا الجرد ثابت من قراءة الكود في النسخة النظيفة (من غير bin/obj)، وتم التأكد منه على نفس النسخة اللي اتبنت.
+
+نتيجة البناء هنا (بيئة لينكس):
+- تم تثبيت .NET SDK 9.0.321 محليًا (مكنش موجود على PATH؛ كان فيه .NET 8 بس).
+- بناء Release: نجح 0 أخطاء و0 تحذيرات في 23.17 ثانية. الناتج Brom.dll بحجم 299008 بايت واللودرات والصور اتنسخت للإخراج.
+- نشر ويندوز win-x64 framework-dependent: نجح أيضًا. Brom.exe بحجم 156160 بايت (PE32+ x86-64)، هاشه 6265dfb13411adcd2687faf46578c254a2b3437a712713c9148276de6eff9368، وBrom.dll بحجم 298496 بايت هاشه 9751d544bdcfc02234093f37386295f0973077ada96aa92a611b153b078c60ba.
+- نشر الويندوز ده framework-dependent يعني محتاج .NET 9 Runtime على جهاز المستخدم، وهو لم يُشغَّل هنا على ويندوز حقيقي ولا على أي جهاز. الـexe المبني متساب بره حزمة V6 عمدًا: اللانشر في الأداة معطل لحد ما نراجع الجرد ده مع بعض، فمش هتشغّل من الأداة أي عملية من دول في النسخة دي.
+
+واجهة Brom الحقيقية (من MainWindow.axaml + MainWindow.axaml.cs):
+- صفحة واحدة: شريط علوي، على الشمال قائمة أجهزة (ComboBox + بحث + زر تحديث ↻)، وتحت الأزرار في actionsPanel، وعلى اليمين Activity Log.
+- الأزرار الموصولة فعليًا في BuildActions() خمسة بس: Read Info وForce BROM وFix Handshake وFRP + MDM وExit BROM (No Format)، وفوقهم Stop All.
+- زر ↻ في الـAXAML بيشغّل OnRefreshDevices.
+- مفيش أزرار Copy أو Clear أو SNAP ظاهرة في الواجهة دي: هاندلر btnSnapLog_Click موجود في الكود بس مش مربوط بأي زرار، وClearLog عملية داخلية بتحصل أول كل عملية. ده مختلف عن شكل الأداة المرجعية اللي كنت بعتّها قبل كده.
+
+العمليات الموصولة بأزرار (ملفًا ملفًا):
+1) تحديث قائمة الأجهزة (زر ↻ + مؤقت كل 4 ثواني)
+   - الدالة: OnRefreshDevices() / RefreshDevices() بتنادي DeviceDetector.GetDevices().
+   - النوع: قراءة وعرض فقط. بتعرض المنافذ المكتشفة (MTP/ADB/BROM/Diag) في القائمة، من غير أي اتصال كتابة بالجهاز.
+
+2) Read Info
+   - الزرار: brom_readInfoBtn_Click في Brom/MainWindow.axaml.cs.
+   - لو الجهاز المختار MTP/ADB: بينادي MtpMode.ReadInfoAsync ثم MtpProtocol، وبيقرأ بـADB getprop: ro.product.model وro.csc.sales_code وro.build.version.incremental وro.baseband وro.build.version.release وril.serialnumber وro.serialno.
+     * الملفات: adb.exe من sdks/platform-tools/ بجانب الأداة أو من PATH أو Android SDK (ResolveAdbPath في MtpProtocol.cs). الريبو نفسه مفيهوش adb.exe.
+   - لو مفيش جهاز MTP/ADB: بيدور على منفذ BROM أو Diag وينادي SprdProtocol.ReadInfoAsync ثم SpdMode.ReadInfoAsync، وهي Probe اتصال بس (ConnectToDevice) وبتبلغ مرحلة الجهاز اللي رد، من غير قراءة أو كتابة بارتيشنز.
+   - النوع: قراءة فقط في المسارين.
+
+3) Force BROM
+   - الزرار: brom_forceBtn_Click.
+   - الدالة: SprdProtocol.ForceBromAsync ثم SpdMode.ForceBromAsync (Brom/Protocols/SpdMode.cs).
+   - اللي بيعمله: لو المنفذ المختار BROM أصلًا بيأكد وخلاص. غير كده بيبعت Diag kick بتسلسل HDLC (auth + autoloader) وبعدين أوامر AT للمنفذ المودم (بايتات HDLC جاهزة في الكود)، وبيفضل يستنى ظهور منفذ BROM (1782:4D00) لحد 30 ثانية تقريبًا.
+   - الملفات: مفيش لودر ملف، بيشتغل على منفذ COM بس.
+   - النوع: إدخال وضع BROM عبر البروتوكول، من غير كتابة أي بارتيشن eMMC.
+
+4) Fix Handshake
+   - الزرار: brom_fixHandshakeBtn_Click، وبيطلب تأكيد من المستخدم الأول (ConfirmAsync).
+   - الدالة: RunFixHandshakeAsync ثم SprdProtocol.FixHandshakeAsync إلى T509FlashService.FixHandshake ثم T509Engine.FixHandshake (Brom/T509Native/T509Engine.cs).
+   - اللي بيعمله: رفع (upload) لصورة SPL للرام SRAM: الأساسي T509_Fix.bin (الـSPL الملتقط من 0x5500) أو bins/t509/splloader.bin، مع ستَب CVE حجمه 128 بايت custom_exec_no_verify_3ee8.bin، من غير أي كتابة في eMMC (التعليقات في المحرك بتقول كده صراحة: No partition write, no BCB).
+   - الملفات: loaders/T509/fdl1-dl.bin (53064 بايت، بديل التحميل) وT509_Fix.bin (66875 بايت) وcustom_exec_no_verify_3ee8.bin (128 بايت).
+   - ملحوظة عدم اتساق موثقة: رسالة التأكيد في الواجهة بتقول إن الجهاز هيفضل في BROM، بينما مسار الكود بينادي FixHandshake بقيمة rebootToBrom: false وتعليق SpdMode بيقول إن الجهاز بيكمّل إقلاع أندرويد في SRAM. النتيجة المؤكدة من الكود: مفيش كتابة بارتيشن في الحالتين، لكن سلوك الإقلاع بعدها محتاج تجربة حقيقية على ويندوز عشان يتأكد.
+
+5) FRP + MDM  [كتابة مدمرة]
+   - الزرار: brom_frpMdmBtn_Click.
+   - الدالة: SprdProtocol.FlashT509FrpMdmAsync ثم T509FlashService.FlashFrpMdm(allowSecEfs: true) ثم T509Engine.FlashFrpMdm (Brom/T509Native/T509Engine.cs سطور 98-121).
+   - اللي بيكتبه فعليًا في جلسة FDL2 واحدة مع تحقق قراءة راجعة (read-back verify) لكل بارتيشن، بالترتيب:
+     misc ← bins/t509/misc.bin (2048 بايت)
+     persistent ← bins/t509/persistent.bin (1048576 بايت)
+     sec_efs ← bins/t509/sec_efs.bin (16777216 بايت) — مشروط بوجود الملف، ومسار الزرار بيمرر allowSecEfs: true
+     splloader ← bins/t509/splloader.bin (62420 بايت) آخر واحد دايمًا
+   - اللودرات: fdl1-dl.bin لرفع FDL1، وبعدين fdl2.bin (641492 بايت) كـFDL2 أساسي، مع بدائل uboot.bin وfdl2-dl.bin بالاسم لو الأساسي ناقص، وستَب CVE.
+   - تحذير موثق في USAGE.md بتاع المشروع نفسه: sec_efs فيه بيانات هوية الجهاز، والكتابة فوقه مدمرة ولازم نسخ احتياطي قبله.
+   - عدم اتساق موثق: تعليق T509FlashService.cs على FlashFrpMdm بيقول إن sec_efs مش بيتلمس، لكن استدعاء الزرار بيمرر allowSecEfs: true ومحرك T509Engine بيضيف sec_efs للقائمة لو الملف موجود. المسار الفعلي من الزرار بيكتب sec_efs. لازم ده يتحسم قبل أي تفعيل.
+
+6) Exit BROM (No Format)  [كتابة بارتيشن واحد]
+   - الزرار: brom_exitBtn_Click.
+   - الدالة: SprdProtocol.FlashSplOnlyAsync ثم T509FlashService.FlashSplloaderOnly ثم T509Engine.FlashPartitions بقائمة من عنصر واحد.
+   - اللي بيكتبه: بارتيشن splloader فقط من bins/t509/splloader.bin (62420 بايت)، ولو الملف ناقص بيستخرج نفس البلوك من T509_Fix.bin لملف مؤقت. وبعد الكتابة بيعمل reboot: true.
+   - اسم الزرار (No Format) معناه إنه مش بيفورمات بيانات المستخدم، لكنه بيكتب بارتيشن splloader فعليًا، فهو عملية كتابة مش مجرد خروج آمن.
+
+7) Stop All
+   - الدالة: btnStopAll_Click بتلغي CancellationTokenSource الحالي.
+   - النوع: تحكم وإلغاء فقط. ملحوظة من USAGE: الإلغاء أثناء كتابة ممكن يسيب بارتيشن مكتوب جزئيًا.
+
+عمليات موجودة في الكود بس مش موصولة بأي زرار في واجهة Brom دي:
+- SprdProtocol.FormatAllAsync: مسار FRP عام بيكتب misc (wipe BCB) وpersistent نضيف وsplloader أخيرًا، وsec_efs مش بيتلمس هنا. مفيش زرار بيناديه في MainWindow.
+- SpdMode.FormatUserDataAndFrpAsync: بيتنادى داخليًا بس من RunBridgeCommandAsync (أمر جسر داخلي)، مش من زرار.
+- دوال مكتبة في SpdMode وT509Engine (GetPartitions وReadPartition وWritePartition وErasePartition وDumpAllPartitions وReadPartitionsToFolder وWritePartitionFromFile وErasePartitions): موجودة كـAPI جوه المحرك مع لفات في T509FlashService، بس مفيش زرار في واجهة Brom الحالية بيشغلها. قراءة جدول البارتيشنز والدامب منها قراءة، والكتابة والمسح منها مدمران لو اتوصلوا بعدين.
+- MtpProtocol فيه دوال خدمة تانية (Change CSC مع تحقق قراءة راجعة، Reboot Download، ومسح recovery) موجودة في الكود، بس صفحة Brom الحالية ما بتعرضهاش بأزرار.
+
+الملفات واللودرات اللي المشروع بيحتاجها وقت التشغيل:
+- loaders/T509/fdl1-dl.bin (53064)
+- loaders/T509/fdl2.bin (641492)
+- loaders/T509/custom_exec_no_verify_3ee8.bin (128)
+- loaders/T509/T509_Fix.bin (66875)
+- bins/t509/misc.bin (2048)
+- bins/t509/persistent.bin (1048576)
+- bins/t509/sec_efs.bin (16777216)
+- bins/t509/splloader.bin (62420)
+- bins/t509/T509_Fix.bin (66875)
+كلها موجودة في الريبو وبنفس المقاسات دي، واتنسخت لمجلد BromModule جوه حزمة الأداة.
+
+طريقة الدمج المختارة في V6 وليه:
+- الموديول متساب كمشروع Avalonia مستقل كامل في فولدر BromModule بجانب exe الأداة الأساسية، بنفس سورسه ولودراته وصوره، من غير خلط أي ملف منه جوه مشروع WinForms بتاعنا.
+- ليه معزول كده: الأداة الأساسية WinForms على .NET 8، وBrom Avalonia على .NET 9 بواجهة ومكتبات مختلفة تمامًا (Avalonia وSystem.IO.Ports وSystem.Management)، ودمج السورس قسرًا في مشروع واحد كان هيكسر البناء وهيضيع هوية كل مشروع. الوحدة المعزولة تقدر تتبنى لوحدها (وده حصل) وتتنده أو تتفتح لوحدها بعدين من غير ما تلمس باقي الأداة.
+- في V6 الأداة الأساسية:
+  * قسم جديد "SM-T509 Brom Module (GitHub, isolated)" فيه حالة الموديول وملخص عملياته.
+  * زر "Check Brom Module Files" شغال للقراءة فقط: بيعدّي على ملفات BromModule (المشروع + اللودرات + الصور) وبيكتب موجود/ناقص وحجم كل ملف في السجل، من غير ما يفتح أو يشغّل أي حاجة.
+  * زر "Open Brom Module" موجود بس معطل (disabled) في النسخة دي، لحد ما نراجع الجرد ده سوا ونقرر طريقة الفتح الآمنة.
+  * كل أزرار الكتابة الأصلية (Format / FRP / MDM / Disable Knox) في الأداة الأساسية لسه معطلة زي V5 بالضبط، ومسار الفلاش بتاع Download لسه مش مترجم في نسخة الأداة الأساسية.
+  * حزمة Ready فيها سورس BromModule ولودراته وصوره بس، من غير Brom.exe المبني، عشان مفيش تنفيذ فعلي يقدر يشتغل بالغلط لحد ما يتأكد القرار. إثبات البناء متسجل هنا بالحجم والهاش.
+
+اللي لسه مش مثبت:
+- تشغيل Brom على ويندوز حقيقي بجهاز فعلي: كل البنايات هنا على لينكس (بناء وبنشر متقاطع لويندوز)، والـexe لم يُشغَّل هنا.
+- نشر ويندوز framework-dependent محتاج .NET 9 Runtime على جهاز المستخدم؛ النشر ذاتي الاحتواء (self-contained) لسه ما اتعملش ولا اتسلم.
+- سلوك Fix Handshake بعد الرفع (يفضل BROM ولا يقلع أندرويد) متعارض بين رسالة الواجهة وتعليقات الكود، ومحتاج تجربة منفصلة مصرح بها عشان يتحسم.
+- كتابة sec_efs في مسار FRP + MDM: التعليق بيقول مش هيتكتب والكود بيكتبه، لازم قرار صريح قبل أي تفعيل.
+- adb.exe مش جوه الريبو؛ مسار MTP/ADB في Read Info محتاج adb خارجي (اللي عندنا في حزمة الأداة الأساسية ينفع جنب BromModule/sdks/platform-tools أو على PATH).
+- درايفرات USB وCOM port على جهاز المستخدم، وثبات USB والطاقة أثناء أي عملية كتابة لاحقة.

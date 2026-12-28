@@ -1,0 +1,15 @@
+تعليمات تحميل وتشغيل نسخة V7 (ملف واحد من Releases)
+=========================================================================
+
+1) من صفحة Releases للريبو، نزّل ملف واحد:
+   AMGAD-School-Tablet-Tool-V7-BromReady.zip
+2) فك الـzip في فولدر جديد.
+3) افتح فولدر AMGAD-School-Tablet-Tool وشغّل:
+   AMGAD School Tablet Tool.exe
+   خلي كل الملفات اللي جنب الـexe في مكانها ومتحركش حاجة.
+4) لو ويندوز طلّع SmartScreen: اختار More info ثم Run anyway.
+
+تجربة مقترحة:
+- Check Brom Module Files: المتوقع 11/11 ملف OK.
+- Open Brom Module: المتوقع نافذة Brom تفتح، وأزرار الكتابة فيها معطلة في V7.
+- Read Info بالـADB، وProbe / Read PIT محتاج الجهاز في Download mode فعلًا.
